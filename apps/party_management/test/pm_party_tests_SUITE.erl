@@ -48,6 +48,12 @@
 -export([compute_payment_routing_ruleset_irreducible/1]).
 -export([compute_payment_routing_ruleset_not_found/1]).
 -export([compute_payment_routing_ruleset_with_trust_level_ok/1]).
+-export([compute_payment_routing_ruleset_entries_ok/1]).
+-export([compute_routing_ok/1]).
+-export([compute_routing_decisions_ok/1]).
+-export([compute_routing_irreducible/1]).
+-export([compute_routing_no_delegate/1]).
+-export([compute_routing_not_found/1]).
 
 -export([compute_pred_w_partial_all_of/1]).
 -export([compute_pred_w_irreducible_criterion/1]).
@@ -109,7 +115,13 @@ groups() ->
             compute_payment_routing_ruleset_ok,
             compute_payment_routing_ruleset_with_trust_level_ok,
             compute_payment_routing_ruleset_irreducible,
-            compute_payment_routing_ruleset_not_found
+            compute_payment_routing_ruleset_not_found,
+            compute_payment_routing_ruleset_entries_ok,
+            compute_routing_ok,
+            compute_routing_decisions_ok,
+            compute_routing_irreducible,
+            compute_routing_no_delegate,
+            compute_routing_not_found
         ]},
         {terms, [sequence], [
             compute_pred_w_partial_all_of,
@@ -158,6 +170,8 @@ end_per_testcase(_Name, _C) ->
 -define(WALLET_ID, <<"WALLET1">>).
 
 -define(WRONG_DMT_OBJ_ID, 99999).
+-define(routing_pin(Features), #domain_RoutingPin{features = ordsets:from_list(Features)}).
+-define(routing_affinity(MaxFailures), #domain_RoutingAffinity{max_failures = MaxFailures}).
 
 -spec get_shop_account_simple(config()) -> _ | no_return().
 -spec get_wallet_account_simple(config()) -> _ | no_return().
@@ -187,6 +201,12 @@ end_per_testcase(_Name, _C) ->
 -spec compute_payment_routing_ruleset_ok(config()) -> _ | no_return().
 -spec compute_payment_routing_ruleset_irreducible(config()) -> _ | no_return().
 -spec compute_payment_routing_ruleset_not_found(config()) -> _ | no_return().
+-spec compute_payment_routing_ruleset_entries_ok(config()) -> _ | no_return().
+-spec compute_routing_ok(config()) -> _ | no_return().
+-spec compute_routing_decisions_ok(config()) -> _ | no_return().
+-spec compute_routing_irreducible(config()) -> _ | no_return().
+-spec compute_routing_no_delegate(config()) -> _ | no_return().
+-spec compute_routing_not_found(config()) -> _ | no_return().
 
 -spec compute_pred_w_partial_all_of(config()) -> _ | no_return().
 -spec compute_pred_w_irreducible_criterion(config()) -> _ | no_return().
@@ -696,6 +716,155 @@ compute_payment_routing_ruleset_not_found(C) ->
             ?ruleset(5), DomainRevision, #payproc_Varset{}, Client
         )).
 
+compute_payment_routing_ruleset_entries_ok(C) ->
+    Client = cfg(client, C),
+    DomainRevision = pm_domain:head(),
+    Varset = #payproc_Varset{
+        party_ref = ?party(<<"67890">>)
+    },
+    ?assertMatch(
+        #domain_RoutingRuleset{
+            name = <<"Rule#20">>,
+            decisions = undefined,
+            entries = [
+                #domain_RoutingEntry{allowed = {constant, true}, target = {terminal, ?trm(1)}},
+                #domain_RoutingEntry{allowed = {constant, true}, target = {ruleset, ?ruleset(21)}},
+                #domain_RoutingEntry{allowed = {constant, true}, target = {ruleset, ?ruleset(22)}}
+            ]
+        },
+        pm_client_party:compute_routing_ruleset(?ruleset(20), DomainRevision, Varset, Client)
+    ).
+
+compute_routing_ok(C) ->
+    Client = cfg(client, C),
+    DomainRevision = pm_domain:head(),
+    Varset = #payproc_Varset{
+        party_ref = ?party(<<"67890">>)
+    },
+    ?assertEqual(
+        #payproc_ComputedRoutingRuleset{
+            name = <<"Rule#20">>,
+            entries = [
+                #payproc_ComputedRoutingEntry{
+                    priority = 3000,
+                    target = {terminal, ?trm(1)}
+                },
+                #payproc_ComputedRoutingEntry{
+                    description = <<"Pool">>,
+                    priority = 2000,
+                    weight = 50,
+                    pin = ?routing_pin([email]),
+                    target =
+                        {ruleset, #payproc_ComputedRoutingTargetRuleset{
+                            ref = ?ruleset(21),
+                            ruleset = #payproc_ComputedRoutingRuleset{
+                                name = <<"Rule#21">>,
+                                entries = [
+                                    #payproc_ComputedRoutingEntry{
+                                        weight = 50,
+                                        target = {terminal, ?trm(2)},
+                                        affinity = ?routing_affinity(3)
+                                    }
+                                ]
+                            }
+                        }}
+                },
+                #payproc_ComputedRoutingEntry{
+                    priority = 2000,
+                    weight = 50,
+                    target =
+                        {ruleset, #payproc_ComputedRoutingTargetRuleset{
+                            ref = ?ruleset(22),
+                            ruleset = #payproc_ComputedRoutingRuleset{
+                                name = <<"Rule#22">>,
+                                entries = [
+                                    #payproc_ComputedRoutingEntry{
+                                        target = {terminal, ?trm(3)}
+                                    }
+                                ]
+                            }
+                        }}
+                }
+            ]
+        },
+        pm_client_party:compute_routing(?ruleset(20), DomainRevision, Varset, Client)
+    ).
+
+compute_routing_decisions_ok(C) ->
+    Client = cfg(client, C),
+    DomainRevision = pm_domain:head(),
+    Varset = #payproc_Varset{
+        party_ref = ?party(<<"67890">>)
+    },
+    %% Delegates stay a switch: only the first delegate with a true condition is kept
+    ?assertEqual(
+        #payproc_ComputedRoutingRuleset{
+            name = <<"Rule#1">>,
+            entries = [
+                #payproc_ComputedRoutingEntry{
+                    target =
+                        {ruleset, #payproc_ComputedRoutingTargetRuleset{
+                            ref = ?ruleset(3),
+                            ruleset = #payproc_ComputedRoutingRuleset{
+                                name = <<"Rule#3">>,
+                                entries = [
+                                    #payproc_ComputedRoutingEntry{target = {terminal, ?trm(2)}},
+                                    #payproc_ComputedRoutingEntry{target = {terminal, ?trm(3)}},
+                                    #payproc_ComputedRoutingEntry{target = {terminal, ?trm(1)}}
+                                ]
+                            }
+                        }}
+                }
+            ]
+        },
+        pm_client_party:compute_routing(?ruleset(1), DomainRevision, Varset, Client)
+    ).
+
+compute_routing_irreducible(C) ->
+    Client = cfg(client, C),
+    DomainRevision = pm_domain:head(),
+    %% Party condition can't be reduced without a party in the varset
+    ?assertMatch(
+        {exception, #payproc_RuleSetMisconfigured{
+            reason = <<"{'Could not reduce routing entry predicate'", _/binary>>
+        }},
+        pm_client_party:compute_routing(?ruleset(20), DomainRevision, #payproc_Varset{}, Client)
+    ),
+    %% The same goes for a legacy delegate
+    ?assertMatch(
+        {exception, #payproc_RuleSetMisconfigured{
+            reason = <<"{'Could not reduce routing delegate predicate'", _/binary>>
+        }},
+        pm_client_party:compute_routing(?ruleset(1), DomainRevision, #payproc_Varset{}, Client)
+    ).
+
+compute_routing_no_delegate(C) ->
+    Client = cfg(client, C),
+    DomainRevision = pm_domain:head(),
+    Varset = #payproc_Varset{party_ref = ?party(<<"67890">>)},
+    ?assertMatch(
+        {exception, #payproc_RuleSetMisconfigured{reason = <<"{'No routing delegate matches'", _/binary>>}},
+        pm_client_party:compute_routing(?ruleset(23), DomainRevision, Varset, Client)
+    ),
+    %% ... at any depth
+    ?assertMatch(
+        {exception, #payproc_RuleSetMisconfigured{reason = <<"{'No routing delegate matches'", _/binary>>}},
+        pm_client_party:compute_routing(?ruleset(24), DomainRevision, Varset, Client)
+    ),
+    %% while a ruleset without allowed entries is just empty
+    ?assertEqual(
+        #payproc_ComputedRoutingRuleset{name = <<"Rule#25">>, entries = []},
+        pm_client_party:compute_routing(?ruleset(25), DomainRevision, Varset, Client)
+    ).
+
+compute_routing_not_found(C) ->
+    Client = cfg(client, C),
+    DomainRevision = pm_domain:head(),
+    ?assertEqual(
+        {exception, #payproc_RuleSetNotFound{}},
+        pm_client_party:compute_routing(?ruleset(5), DomainRevision, #payproc_Varset{}, Client)
+    ).
+
 %%
 
 compute_pred_w_partial_all_of(_) ->
@@ -1047,6 +1216,61 @@ construct_domain_fixture(PartyRef, PrevRev) ->
         pm_ct_fixture:construct_payment_routing_ruleset(?ruleset(3), <<"Rule#3">>, Decision3),
         pm_ct_fixture:construct_payment_routing_ruleset(?ruleset(4), <<"Rule#4">>, Decision4),
         pm_ct_fixture:construct_payment_routing_ruleset(?ruleset(10), <<"Rule#10">>, Decision10),
+        pm_ct_fixture:construct_payment_routing_ruleset(
+            ?ruleset(23),
+            <<"Rule#23">>,
+            {delegates, [#domain_RoutingDelegate{allowed = {constant, false}, ruleset = ?ruleset(4)}]}
+        ),
+        pm_ct_fixture:construct_routing_ruleset(?ruleset(24), <<"Rule#24">>, [
+            #domain_RoutingEntry{allowed = {constant, true}, target = {ruleset, ?ruleset(23)}}
+        ]),
+        pm_ct_fixture:construct_routing_ruleset(?ruleset(25), <<"Rule#25">>, [
+            #domain_RoutingEntry{allowed = {constant, false}, target = {terminal, ?trm(1)}}
+        ]),
+        pm_ct_fixture:construct_routing_ruleset(?ruleset(20), <<"Rule#20">>, [
+            #domain_RoutingEntry{
+                allowed = {constant, true},
+                priority = 3000,
+                target = {terminal, ?trm(1)}
+            },
+            #domain_RoutingEntry{
+                allowed = {constant, false},
+                priority = 3000,
+                target = {terminal, ?trm(3)}
+            },
+            #domain_RoutingEntry{
+                description = <<"Pool">>,
+                allowed = {constant, true},
+                priority = 2000,
+                weight = 50,
+                pin = ?routing_pin([email]),
+                target = {ruleset, ?ruleset(21)}
+            },
+            #domain_RoutingEntry{
+                allowed = {condition, {party, #domain_PartyCondition{party_ref = ?party(<<"67890">>)}}},
+                priority = 2000,
+                weight = 50,
+                target = {ruleset, ?ruleset(22)}
+            }
+        ]),
+        pm_ct_fixture:construct_routing_ruleset(?ruleset(21), <<"Rule#21">>, [
+            #domain_RoutingEntry{
+                allowed = {constant, true},
+                weight = 50,
+                target = {terminal, ?trm(2)},
+                affinity = ?routing_affinity(3)
+            },
+            #domain_RoutingEntry{
+                allowed = {condition, {party, #domain_PartyCondition{party_ref = ?party(<<"12345">>)}}},
+                weight = 50,
+                target = {terminal, ?trm(3)}
+            }
+        ]),
+        pm_ct_fixture:construct_payment_routing_ruleset(
+            ?ruleset(22),
+            <<"Rule#22">>,
+            {candidates, [#domain_RoutingCandidate{allowed = {constant, true}, terminal = ?trm(3)}]}
+        ),
 
         {payment_institution, #domain_PaymentInstitutionObject{
             ref = ?pinst(1),

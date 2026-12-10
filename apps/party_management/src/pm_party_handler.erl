@@ -90,6 +90,11 @@ handle_function_('ComputeRoutingRuleset', Args, _Opts) ->
     RuleSet = get_payment_routing_ruleset(RuleSetRef, DomainRevision),
     VS = pm_varset:decode_varset(Varset),
     pm_ruleset:reduce_payment_routing_ruleset(RuleSet, VS, DomainRevision);
+handle_function_('ComputeRouting', Args, _Opts) ->
+    {RuleSetRef, DomainRevision, Varset} = Args,
+    RuleSet = get_payment_routing_ruleset(RuleSetRef, DomainRevision),
+    VS = pm_varset:decode_varset(Varset),
+    pm_ruleset:compute_routing(RuleSet, VS, DomainRevision);
 %% Payment Institutions
 handle_function_('ComputePaymentInstitution', Args, _Opts) ->
     {PaymentInstitutionRef, DomainRevision, Varset} = Args,
