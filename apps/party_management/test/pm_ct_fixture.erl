@@ -31,6 +31,7 @@
 -export([construct_criterion/3]).
 -export([construct_term_set_hierarchy/3]).
 -export([construct_payment_routing_ruleset/3]).
+-export([construct_routing_ruleset/3]).
 -export([construct_payment_system/2]).
 -export([construct_mobile_operator/2]).
 -export([construct_payment_service/2]).
@@ -413,6 +414,17 @@ construct_payment_routing_ruleset(Ref, Name, Decisions) ->
         data = #domain_RoutingRuleset{
             name = Name,
             decisions = Decisions
+        }
+    }}.
+
+-spec construct_routing_ruleset(payment_routing_ruleset(), name(), [dmsl_domain_thrift:'RoutingEntry'()]) ->
+    dmsl_domain_thrift:'DomainObject'().
+construct_routing_ruleset(Ref, Name, Entries) ->
+    {routing_rules, #domain_RoutingRulesObject{
+        ref = Ref,
+        data = #domain_RoutingRuleset{
+            name = Name,
+            entries = Entries
         }
     }}.
 

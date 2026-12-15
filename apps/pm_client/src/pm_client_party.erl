@@ -18,6 +18,7 @@
 -export([compute_provider_terminal_terms/5]).
 -export([compute_globals/3]).
 -export([compute_routing_ruleset/4]).
+-export([compute_routing/4]).
 
 %% GenServer
 
@@ -129,6 +130,11 @@ compute_globals(Revision, Varset, Client) ->
     dmsl_domain_thrift:'RoutingRuleset'() | woody_error:business_error().
 compute_routing_ruleset(RoutingRuleSetRef, Revision, Varset, Client) ->
     call(Client, 'ComputeRoutingRuleset', [RoutingRuleSetRef, Revision, Varset]).
+
+-spec compute_routing(routing_ruleset_ref(), domain_revision(), varset(), pid()) ->
+    dmsl_payproc_thrift:'ComputedRoutingRuleset'() | woody_error:business_error().
+compute_routing(RoutingRuleSetRef, Revision, Varset, Client) ->
+    call(Client, 'ComputeRouting', [RoutingRuleSetRef, Revision, Varset]).
 
 call(Client, Function, Args) ->
     map_result_error(gen_server:call(Client, {call, Function, Args})).
